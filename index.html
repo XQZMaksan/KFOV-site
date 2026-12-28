@@ -16,6 +16,11 @@
   .btn-primary { background:#2563eb; color:#fff; }
   .btn-secondary { background:#e5e7eb; color:#111827; }
   .auth-msg { font-size:13px; color:#b91c1c; text-align:center; margin-top:8px; min-height:18px; }
+  .auth-ok { font-size:13px; color:#166534; text-align:center; margin-top:8px; }
+  .verify-box { max-width:420px; margin:40px auto; background:#fff; border-radius:16px; padding:24px; box-shadow:0 4px 20px rgba(0,0,0,.08); text-align:center; }
+  .verify-box h2 { font-size:18px; margin:0 0 10px; }
+  .verify-box p { color:#6b7280; font-size:14px; }
+  .verify-box button { margin-top:10px; padding:10px 16px; border:none; border-radius:9px; background:#2563eb; color:#fff; font-size:14px; cursor:pointer; }
   .userbar { max-width:1100px; margin:0 auto 14px; display:flex; justify-content:space-between; align-items:center; background:#fff; padding:10px 14px; border-radius:12px; box-shadow:0 2px 10px rgba(0,0,0,.06); font-size:14px; }
   .userbar b { color:#2563eb; }
   .btn-out { padding:6px 12px; border:none; border-radius:8px; background:#ef4444; color:#fff; font-size:13px; cursor:pointer; }
@@ -56,7 +61,6 @@
 <h1>КФОВ</h1>
 <div class="sub">Контроль фильтров очистки воды</div>
 
-<!-- Экран входа -->
 <div class="auth-box" id="authBox">
   <h2>Вход / Регистрация</h2>
   <input type="email" id="auth-email" placeholder="Email">
@@ -66,7 +70,14 @@
   <div class="auth-msg" id="auth-msg"></div>
 </div>
 
-<!-- Основной интерфейс -->
+<div class="verify-box hidden" id="verifyBox">
+  <h2>Подтвердите email</h2>
+  <p>Мы отправили письмо со ссылкой на вашу почту. Перейдите по ссылке, затем нажмите «Проверить».</p>
+  <button onclick="checkVerified()">Проверить</button>
+  <button onclick="doLogout()" style="background:#9ca3af;margin-left:8px;">Выйти</button>
+  <div class="auth-msg" id="verify-msg"></div>
+</div>
+
 <div id="app" class="hidden">
   <div class="userbar">
     <span>Пользователь: <b id="userEmail">—</b></span>
@@ -104,19 +115,19 @@
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
   import { getDatabase, ref, onValue, update, push, set, remove, get } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
-  import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+  import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, onAuthStateChanged, signOut, sendEmailVerification } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 
-  // 🔽 ЗАМЕНИ НА СВОЙ КОНФИГ ИЗ FIREBASE
- const firebaseConfig = {
-  apiKey: "AIzaSyC_ErcMTC6Cshy_Cs3qsILqBa4vjeRtT44",
-  authDomain: "kfov-filter.firebaseapp.com",
-  databaseURL: "https://kfov-filter-default-rtdb.europe-west1.firebasedatabase.app",
-  projectId: "kfov-filter",
-  storageBucket: "kfov-filter.firebasestorage.app",
-  messagingSenderId: "703851134381",
-  appId: "1:703851134381:web:59303d69e58e5eca4ef524",
-  measurementId: "G-6VMRNRHQDE"
-};
+  const firebaseConfig = {
+    apiKey: "AIzaSyC_ErcMTC6Cshy_Cs3qsILqBa4vjeRtT44",
+    authDomain: "kfov-filter.firebaseapp.com",
+    databaseURL: "https://kfov-filter-default-rtdb.europe-west1.firebasedatabase.app/",
+    projectId: "kfov-filter",
+    storageBucket: "kfov-filter.firebasestorage.app",
+    messagingSenderId: "703851134381",
+    appId: "1:703851134381:web:59303d69e58e5eca4ef524",
+    measurementId: "G-6VMRNRHQDE"
+  };
+
   const app = initializeApp(firebaseConfig);
   const db = getDatabase(app);
   const auth = getAuth(app);
@@ -127,7 +138,6 @@
   let mode = "add";
   let currentKey = null;
 
-  // --- Вход / регистрация ---
   window.doLogin = async () => {
     const email = document.getElementById("auth-email").value.trim();
     const pass = document.getElementById("auth-pass").value;
@@ -146,8 +156,12 @@
     const msg = document.getElementById("auth-msg");
     msg.textContent = "";
     try {
-      await createUserWithEmailAndPassword(auth, email, pass);
+      const cred = await createUserWithEmailAndPassword(auth, email, pass);
+      await sendEmailVerification(cred.user);
+      msg.textContent = "Письмо отправлено на " + email;
+      msg.style.color = "#166534";
     } catch (e) {
+      msg.style.color = "#b91c1c";
       msg.textContent = "Ошибка регистрации: " + e.message;
     }
   };
@@ -156,12 +170,31 @@
     await signOut(auth);
   };
 
-  // --- Состояние авторизации ---
+  window.checkVerified = async () => {
+    const msg = document.getElementById("verify-msg");
+    msg.textContent = "";
+    await auth.currentUser.reload();
+    if (auth.currentUser.emailVerified) {
+      location.reload();
+    } else {
+      msg.textContent = "Email ещё не подтверждён. Проверьте почту.";
+    }
+  };
+
   onAuthStateChanged(auth, (user) => {
     const authBox = document.getElementById("authBox");
+    const verifyBox = document.getElementById("verifyBox");
     const appDiv = document.getElementById("app");
 
     if (user) {
+      if (!user.emailVerified) {
+        authBox.classList.add("hidden");
+        appDiv.classList.add("hidden");
+        verifyBox.classList.remove("hidden");
+        return;
+      }
+
+      verifyBox.classList.add("hidden");
       authBox.classList.add("hidden");
       appDiv.classList.remove("hidden");
       document.getElementById("userEmail").textContent = user.email;
@@ -173,6 +206,7 @@
       loadFilters();
       loadArchive();
     } else {
+      verifyBox.classList.add("hidden");
       authBox.classList.remove("hidden");
       appDiv.classList.add("hidden");
       document.getElementById("grid").innerHTML = "";
@@ -180,7 +214,6 @@
     }
   });
 
-  // --- Загрузка карточек ---
   function loadFilters() {
     onValue(filtersRef, (snap) => {
       const data = snap.val() || {};
@@ -226,7 +259,6 @@
     });
   }
 
-  // --- Загрузка архива ---
   function loadArchive() {
     onValue(archiveRef, (snap) => {
       const data = snap.val() || {};
@@ -247,7 +279,6 @@
     });
   }
 
-  // --- Модальные окна ---
   window.openAddModal = () => {
     mode = "add";
     currentKey = null;
