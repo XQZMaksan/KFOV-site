@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>КФОВ — проверка сайта</title>
+<style>
+  body { font-family: Arial, sans-serif; background:#f0f4f8; margin:0; padding:20px; color:#1f2937; }
+  h1 { text-align:center; font-size:22px; margin:0 0 4px; }
+  .sub { text-align:center; color:#6b7280; font-size:13px; margin-bottom:16px; }
+  .topbar { max-width:1100px; margin:0 auto 16px; display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap; }
+  button { padding:10px 16px; border:none; border-radius:10px; font-size:14px; cursor:pointer; }
+  .btn-add { background:#16a34a; color:#fff; }
+  .btn-test { background:#2563eb; color:#fff; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:16px; max-width:1100px; margin:0 auto; }
+  .card { background:#fff; border-radius:16px; padding:18px; box-shadow:0 4px 16px rgba(0,0,0,.07); }
+  .card h2 { font-size:16px; margin:0 0 10px; }
+  .big { font-size:30px; font-weight:700; color:#2e7d32; }
+  .big-label { font-size:12px; color:#6b7280; margin-bottom:10px; }
+  .bar { height:10px; background:#e5e7eb; border-radius:5px; overflow:hidden; margin:10px 0; }
+  .fill { height:100%; width:0%; background:#4caf50; transition:width .5s; }
+  .row { display:flex; justify-content:space-between; font-size:13px; padding:3px 0; }
+  .label { color:#6b7280; }
+  .warn { margin-top:8px; padding:8px; border-radius:8px; background:#fdecea; color:#b71c1c; font-size:12px; text-align:center; display:none; }
+  .actions { display:flex; gap:8px; margin-top:10px; }
+  .actions button { flex:1; padding:9px; border:none; border-radius:9px; font-size:14px; cursor:pointer; }
+  .btn-replace { background:#2563eb; color:#fff; }
+  .btn-del { background:#ef4444; color:#fff; }
+  .modal { position:fixed; inset:0; background:rgba(0,0,0,.45); display:none; align-items:center; justify-content:center; padding:16px; }
+  .modal.open { display:flex; }
+  .modal-box { background:#fff; border-radius:14px; padding:20px; width:100%; max-width:340px; }
+  .modal-box h3 { margin:0 0 12px; font-size:17px; }
+  .modal-box label { display:block; font-size:13px; color:#6b7280; margin:10px 0 4px; }
+  .modal-box input { width:100%; padding:9px; border:1px solid #d1d5db; border-radius:8px; font-size:14px; }
+  .modal-actions { display:flex; gap:8px; margin-top:16px; }
+  .modal-actions button { margin:0; padding:9px; border:none; border-radius:9px; font-size:14px; cursor:pointer; flex:1; }
+  .btn-cancel { background:#9ca3af; color:#fff; }
+  .btn-save { background:#2563eb; color:#fff; }
+  .archive { max-width:1100px; margin:28px auto 0; }
+  .archive h2 { font-size:17px; }
+  .archive-item { background:#fff; border-radius:10px; padding:10px 14px; margin-bottom:8px; font-size:13px; display:flex; justify-content:space-between; }
+</style>
+</head>
+<body>
+
+<h1>КФОВ</h1>
+<div class="sub">Проверка связи сайта с Firebase</div>
+
+<div class="topbar">
+  <button class="btn-test" onclick="testAddLiters()">Тест: +10 литров</button>
+  <button class="btn-add" onclick="openAddModal()">+ Добавить картридж</button>
+</div>
+
+<div class="grid" id="grid"></div>
+
+<div class="archive">
+  <h2>Архив замен и удалённых фильтров</h2>
+  <div id="archive"></div>
+</div>
+
+<div class="modal" id="modal">
+  <div class="modal-box">
+    <h3 id="modal-title">Картридж</h3>
+    <label>Название</label>
+    <input type="text" id="inp-name" placeholder="например Аквафор К1">
+    <label>Ресурс, литров</label>
+    <input type="number" id="inp-liters" min="1" placeholder="например 3000">
+    <label>Ресурс, дней</label>
+    <input type="number" id="inp-days" min="1" placeholder="например 180">
+    <div class="modal-actions">
+      <button class="btn-cancel" onclick="closeModal()">Отмена</button>
+      <button class="btn-save" onclick="saveModal()">Сохранить</button>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+  import { getDatabase, ref, onValue, update, push, set, remove, get } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
+
+  // 🔽 ЗАМЕНИ НА СВОЙ КОНФИГ
+  const firebaseConfig = {
+  apiKey: "AIzaSyC_ErcMTC6Cshy_Cs3qsILqBa4vjeRtT44",
+  authDomain: "kfov-filter.firebaseapp.com",
+  databaseURL: "https://kfov-filter-default-rtdb.europe-west1.firebasedatabase.app",
+  projectId: "kfov-filter",
+  storageBucket: "kfov-filter.firebasestorage.app",
+  messagingSenderId: "703851134381",
+  appId: "1:703851134381:web:a5df0d33ba825c484ef524",
+  measurementId: "G-G898H2Q524"
+};
+
+  const app = initializeApp(firebaseConfig);
+  const db = getDatabase(app);
+  const filtersRef = ref(db, "filters");
+  const archiveRef = ref(db, "archive");
+
+  let mode = "add";
+  let currentKey = null;
+
+  onValue(filtersRef, (snap) => {
+    const data = snap.val() || {};
+    const grid = document.getElementById("grid");
+    grid.innerHTML = "";
+    const keys = Object.keys(data);
+
+    if (keys.length === 0) {
+      grid.innerHTML = `<div class="card" style="grid-column:1/-1;text-align:center;color:#6b7280">
+        Нет картриджей. Нажмите «Добавить картридж».</div>`;
+      return;
+    }
+
+    keys.forEach((key) => {
+      const f = data[key];
+      const total = Number(f.liters_total) || 1;
+      const used = Number(f.liters_used) || 0;
+      const left = Math.max(0, total - used);
+      const percent = (left / total) * 100;
+
+      const startedAt = Number(f.started_at) || Date.now();
+      const daysPassed = Math.floor((Date.now() - startedAt) / 86400000);
+      const daysLeft = Math.max(0, (Number(f.days_total) || 0) - daysPassed);
+
+      const card = document.createElement("div");
+      card.className = "card";
+      card.innerHTML = `
+        <h2>${f.name || "Фильтр"}</h2>
+        <div class="big">${left.toFixed(0)} л</div>
+        <div class="big-label">осталось ресурса</div>
+        <div class="bar"><div class="fill" style="width:${percent}%; background:${percent > 50 ? "#4caf50" : percent > 20 ? "#ff9800" : "#d32f2f"}"></div></div>
+        <div class="row"><span class="label">Осталось дней:</span><span>${daysLeft} дн.</span></div>
+        <div class="row"><span class="label">Израсходовано:</span><span>${used.toFixed(0)} л</span></div>
+        <div class="row"><span class="label">Ресурс:</span><span>${total.toFixed(0)} л / ${f.days_total || 0} дн.</span></div>
+        <div class="warn" style="display:${percent < 10 ? "block" : "none"}">⚠ Скоро замена</div>
+        <div class="actions">
+          <button class="btn-replace" onclick="openReplaceModal('${key}')">Заменил</button>
+          <button class="btn-del" onclick="deleteFilter('${key}')">Удалить</button>
+        </div>
+      `;
+      grid.appendChild(card);
+    });
+  });
+
+  onValue(archiveRef, (snap) => {
+    const data = snap.val() || {};
+    const box = document.getElementById("archive");
+    box.innerHTML = "";
+    const items = Object.values(data).sort((a, b) => (b.finished_at || 0) - (a.finished_at || 0));
+    if (items.length === 0) {
+      box.innerHTML = `<div class="archive-item"><span>Архив пуст</span><span></span></div>`;
+      return;
+    }
+    items.forEach((a) => {
+      const el = document.createElement("div");
+      el.className = "archive-item";
+      el.innerHTML = `<span>${a.name || "Фильтр"} — ${a.reason === "deleted" ? "удалён" : "заменён"}</span>
+                      <span>${a.liters_total || 0} л / ${a.days_total || 0} дн. — ${new Date(a.finished_at).toLocaleDateString("ru-RU")}</span>`;
+      box.appendChild(el);
+    });
+  });
+
+  window.openAddModal = () => {
+    mode = "add";
+    currentKey = null;
+    document.getElementById("modal-title").textContent = "Новый картридж";
+    document.getElementById("inp-name").value = "";
+    document.getElementById("inp-liters").value = "";
+    document.getElementById("inp-days").value = "";
+    document.getElementById("modal").classList.add("open");
+  };
+
+  window.openReplaceModal = (key) => {
+    mode = "replace";
+    currentKey = key;
+    document.getElementById("modal-title").textContent = "Замена картриджа";
+    document.getElementById("inp-name").value = "";
+    document.getElementById("inp-liters").value = "";
+    document.getElementById("inp-days").value = "";
+    document.getElementById("modal").classList.add("open");
+  };
+
+  window.closeModal = () => {
+    document.getElementById("modal").classList.remove("open");
+  };
+
+  window.saveModal = async () => {
+    const name = document.getElementById("inp-name").value.trim();
+    const liters = Number(document.getElementById("inp-liters").value);
+    const days = Number(document.getElementById("inp-days").value);
+    if (!name || !liters || !days) { alert("Заполните название, литры и дни"); return; }
+
+    if (mode === "add") {
+      const newKey = push(filtersRef).key;
+      await set(ref(db, "filters/" + newKey), {
+        name, liters_total: liters, days_total: days,
+        liters_used: 0, started_at: Date.now(), status: "active"
+      });
+    } else {
+      const oldSnap = await get(ref(db, "filters/" + currentKey));
+      const old = oldSnap.val() || {};
+      const archId = push(archiveRef).key;
+      await set(ref(db, "archive/" + archId), {
+        ...old, status: "finished", reason: "replaced", finished_at: Date.now()
+      });
+      await update(ref(db, "filters/" + currentKey), {
+        name, liters_total: liters, days_total: days,
+        liters_used: 0, started_at: Date.now(), status: "active"
+      });
+    }
+    closeModal();
+  };
+
+  window.deleteFilter = async (key) => {
+    if (!confirm("Удалить картридж? Он уйдёт в архив.")) return;
+    const oldSnap = await get(ref(db, "filters/" + key));
+    const old = oldSnap.val() || {};
+    const archId = push(archiveRef).key;
+    await set(ref(db, "archive/" + archId), {
+      ...old, status: "finished", reason: "deleted", finished_at: Date.now()
+    });
+    await remove(ref(db, "filters/" + key));
+  };
+
+  // ТЕСТ: прибавить 10 литров первому картриджу
+  window.testAddLiters = async () => {
+    const snap = await get(filtersRef);
+    const data = snap.val() || {};
+    const key = Object.keys(data)[0];
+    if (!key) { alert("Нет картриджей для теста"); return; }
+    const cur = Number(data[key].liters_used) || 0;
+    await update(ref(db, "filters/" + key), { liters_used: cur + 10 });
+    alert("Прибавлено 10 л к " + (data[key].name || "фильтру"));
+  };
+</script>
+</body>
+</html>
