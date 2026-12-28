@@ -3,15 +3,18 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>КФОВ — проверка сайта</title>
+<title>КФОВ — контроль фильтров</title>
 <style>
+  * { box-sizing: border-box; }
   body { font-family: Arial, sans-serif; background:#f0f4f8; margin:0; padding:20px; color:#1f2937; }
   h1 { text-align:center; font-size:22px; margin:0 0 4px; }
-  .sub { text-align:center; color:#6b7280; font-size:13px; margin-bottom:16px; }
+  .sub { text-align:center; color:#6b7280; font-size:13px; margin-bottom:12px; }
+  .userbar { max-width:1100px; margin:0 auto 14px; display:flex; justify-content:space-between; align-items:center; background:#fff; padding:10px 14px; border-radius:12px; box-shadow:0 2px 10px rgba(0,0,0,.06); font-size:14px; }
+  .userbar b { color:#2563eb; }
+  .btn-change { padding:6px 12px; border:none; border-radius:8px; background:#6b7280; color:#fff; font-size:13px; cursor:pointer; }
   .topbar { max-width:1100px; margin:0 auto 16px; display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap; }
-  button { padding:10px 16px; border:none; border-radius:10px; font-size:14px; cursor:pointer; }
-  .btn-add { background:#16a34a; color:#fff; }
-  .btn-test { background:#2563eb; color:#fff; }
+  .btn-add { padding:10px 16px; border:none; border-radius:10px; background:#16a34a; color:#fff; font-size:14px; cursor:pointer; }
+  .btn-add:hover { background:#15803d; }
   .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:16px; max-width:1100px; margin:0 auto; }
   .card { background:#fff; border-radius:16px; padding:18px; box-shadow:0 4px 16px rgba(0,0,0,.07); }
   .card h2 { font-size:16px; margin:0 0 10px; }
@@ -44,10 +47,14 @@
 <body>
 
 <h1>КФОВ</h1>
-<div class="sub">Проверка связи сайта с Firebase</div>
+<div class="sub">Контроль фильтров очистки воды</div>
+
+<div class="userbar">
+  <span>Система: <b id="userIdLabel">—</b></span>
+  <button class="btn-change" onclick="changeUser()">Сменить ID</button>
+</div>
 
 <div class="topbar">
-  <button class="btn-test" onclick="testAddLiters()">Тест: +10 литров</button>
   <button class="btn-add" onclick="openAddModal()">+ Добавить картридж</button>
 </div>
 
@@ -78,26 +85,46 @@
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
   import { getDatabase, ref, onValue, update, push, set, remove, get } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
 
-  // 🔽 ЗАМЕНИ НА СВОЙ КОНФИГ
+  // 🔽 ЗАМЕНИ НА СВОЙ РЕАЛЬНЫЙ КОНФИГ
   const firebaseConfig = {
-  apiKey: "AIzaSyC_ErcMTC6Cshy_Cs3qsILqBa4vjeRtT44",
-  authDomain: "kfov-filter.firebaseapp.com",
-  databaseURL: "https://kfov-filter-default-rtdb.europe-west1.firebasedatabase.app",
-  projectId: "kfov-filter",
-  storageBucket: "kfov-filter.firebasestorage.app",
-  messagingSenderId: "703851134381",
-  appId: "1:703851134381:web:a5df0d33ba825c484ef524",
-  measurementId: "G-G898H2Q524"
-};
+    apiKey: "ВАШ_API_KEY",
+    authDomain: "kfov-filter.firebaseapp.com",
+    databaseURL: "https://kfov-filter-default-rtdb.europe-west1.firebasedatabase.app/",
+    projectId: "kfov-filter",
+    storageBucket: "kfov-filter.appspot.com",
+    messagingSenderId: "000000000000",
+    appId: "1:000000000000:web:xxxxxxxxxxxx"
+  };
 
   const app = initializeApp(firebaseConfig);
   const db = getDatabase(app);
-  const filtersRef = ref(db, "filters");
-  const archiveRef = ref(db, "archive");
+
+  // --- ID системы ---
+  let userId = localStorage.getItem("kfov_user");
+  if (!userId) {
+    userId = prompt("Введите ID вашей системы (например, home1):");
+    if (!userId) userId = "default";
+    localStorage.setItem("kfov_user", userId);
+  }
+
+  const base = "users/" + userId;
+  const filtersRef = ref(db, base + "/filters");
+  const archiveRef = ref(db, base + "/archive");
 
   let mode = "add";
   let currentKey = null;
 
+  document.getElementById("userIdLabel").textContent = userId;
+
+  window.changeUser = () => {
+    const newId = prompt("Новый ID системы:", userId);
+    if (newId && newId.trim()) {
+      localStorage.setItem("kfov_user", newId.trim());
+      location.reload();
+    }
+  };
+
+  // --- Карточки ---
   onValue(filtersRef, (snap) => {
     const data = snap.val() || {};
     const grid = document.getElementById("grid");
@@ -141,6 +168,7 @@
     });
   });
 
+  // --- Архив ---
   onValue(archiveRef, (snap) => {
     const data = snap.val() || {};
     const box = document.getElementById("archive");
@@ -191,18 +219,18 @@
 
     if (mode === "add") {
       const newKey = push(filtersRef).key;
-      await set(ref(db, "filters/" + newKey), {
+      await set(ref(db, base + "/filters/" + newKey), {
         name, liters_total: liters, days_total: days,
         liters_used: 0, started_at: Date.now(), status: "active"
       });
     } else {
-      const oldSnap = await get(ref(db, "filters/" + currentKey));
+      const oldSnap = await get(ref(db, base + "/filters/" + currentKey));
       const old = oldSnap.val() || {};
       const archId = push(archiveRef).key;
-      await set(ref(db, "archive/" + archId), {
+      await set(ref(db, base + "/archive/" + archId), {
         ...old, status: "finished", reason: "replaced", finished_at: Date.now()
       });
-      await update(ref(db, "filters/" + currentKey), {
+      await update(ref(db, base + "/filters/" + currentKey), {
         name, liters_total: liters, days_total: days,
         liters_used: 0, started_at: Date.now(), status: "active"
       });
@@ -212,24 +240,13 @@
 
   window.deleteFilter = async (key) => {
     if (!confirm("Удалить картридж? Он уйдёт в архив.")) return;
-    const oldSnap = await get(ref(db, "filters/" + key));
+    const oldSnap = await get(ref(db, base + "/filters/" + key));
     const old = oldSnap.val() || {};
     const archId = push(archiveRef).key;
-    await set(ref(db, "archive/" + archId), {
+    await set(ref(db, base + "/archive/" + archId), {
       ...old, status: "finished", reason: "deleted", finished_at: Date.now()
     });
-    await remove(ref(db, "filters/" + key));
-  };
-
-  // ТЕСТ: прибавить 10 литров первому картриджу
-  window.testAddLiters = async () => {
-    const snap = await get(filtersRef);
-    const data = snap.val() || {};
-    const key = Object.keys(data)[0];
-    if (!key) { alert("Нет картриджей для теста"); return; }
-    const cur = Number(data[key].liters_used) || 0;
-    await update(ref(db, "filters/" + key), { liters_used: cur + 10 });
-    alert("Прибавлено 10 л к " + (data[key].name || "фильтру"));
+    await remove(ref(db, base + "/filters/" + key));
   };
 </script>
 </body>
