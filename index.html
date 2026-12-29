@@ -67,7 +67,8 @@
 </div>
 
 <!-- Основной интерфейс -->
- <div class="userbar">
+<div id="app" class="hidden">
+  <div class="userbar">
     <span>Пользователь: <b id="userEmail">—</b></span>
     <button onclick="enablePush()" style="padding:6px 12px;border:none;border-radius:8px;background:#2563eb;color:#fff;font-size:13px;cursor:pointer;margin-right:8px;">🔔 Включить уведомления</button>
     <button class="btn-out" onclick="doLogout()">Выйти</button>
@@ -107,17 +108,17 @@
   import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
   import { getMessaging, getToken, onMessage } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-messaging.js";
 
-  // 🔽 ЗАМЕНИ НА СВОЙ КОНФИГ ИЗ FIREBASE
- const firebaseConfig = {
-  apiKey: "AIzaSyC_ErcMTC6Cshy_Cs3qsILqBa4vjeRtT44",
-  authDomain: "kfov-filter.firebaseapp.com",
-  databaseURL: "https://kfov-filter-default-rtdb.europe-west1.firebasedatabase.app",
-  projectId: "kfov-filter",
-  storageBucket: "kfov-filter.firebasestorage.app",
-  messagingSenderId: "703851134381",
-  appId: "1:703851134381:web:59303d69e58e5eca4ef524",
-  measurementId: "G-6VMRNRHQDE"
-};
+  const firebaseConfig = {
+    apiKey: "AIzaSyC_ErcMTC6Cshy_Cs3qsILqBa4vjeRtT44",
+    authDomain: "kfov-filter.firebaseapp.com",
+    databaseURL: "https://kfov-filter-default-rtdb.europe-west1.firebasedatabase.app",
+    projectId: "kfov-filter",
+    storageBucket: "kfov-filter.firebasestorage.app",
+    messagingSenderId: "703851134381",
+    appId: "1:703851134381:web:59303d69e58e5eca4ef524",
+    measurementId: "G-6VMRNRHQDE"
+  };
+
   const app = initializeApp(firebaseConfig);
   const db = getDatabase(app);
   const auth = getAuth(app);
@@ -157,7 +158,8 @@
   window.doLogout = async () => {
     await signOut(auth);
   };
- 
+
+  // --- Push-уведомления ---
   window.enablePush = async () => {
     try {
       const permission = await Notification.requestPermission();
@@ -166,7 +168,7 @@
         return;
       }
       const token = await getToken(messaging, {
-        vapidKey: BES3CUaatVGd2lBdA8wlAec3dWNCw01lRvfIpyLtQ5GpJtjFHdOuN6fKq3VwtzOhd9sI5cdyiz25ijBc42Vul8Q
+        vapidKey: "BES3CUaatVGd2lBdA8wlAec3dWNCw01lRvfIpyLtQ5GpJtjFHdOuN6fKq3VwtzOhd9sI5cdyiz25ijBc42Vul8Q"
       });
       console.log("FCM Token:", token);
       if (auth.currentUser) {
