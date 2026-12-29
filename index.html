@@ -67,9 +67,9 @@
 </div>
 
 <!-- Основной интерфейс -->
-<div id="app" class="hidden">
-  <div class="userbar">
+ <div class="userbar">
     <span>Пользователь: <b id="userEmail">—</b></span>
+    <button onclick="enablePush()" style="padding:6px 12px;border:none;border-radius:8px;background:#2563eb;color:#fff;font-size:13px;cursor:pointer;margin-right:8px;">🔔 Включить уведомления</button>
     <button class="btn-out" onclick="doLogout()">Выйти</button>
   </div>
 
@@ -105,6 +105,7 @@
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
   import { getDatabase, ref, onValue, update, push, set, remove, get } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
   import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+  import { getMessaging, getToken, onMessage } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-messaging.js";
 
   // 🔽 ЗАМЕНИ НА СВОЙ КОНФИГ ИЗ FIREBASE
  const firebaseConfig = {
@@ -120,6 +121,7 @@
   const app = initializeApp(firebaseConfig);
   const db = getDatabase(app);
   const auth = getAuth(app);
+  const messaging = getMessaging(app);
 
   let base = "";
   let filtersRef = null;
@@ -154,6 +156,26 @@
 
   window.doLogout = async () => {
     await signOut(auth);
+  };
+ 
+  window.enablePush = async () => {
+    try {
+      const permission = await Notification.requestPermission();
+      if (permission !== 'granted') {
+        alert("Разрешение на уведомления не дано");
+        return;
+      }
+      const token = await getToken(messaging, {
+        vapidKey: BES3CUaatVGd2lBdA8wlAec3dWNCw01lRvfIpyLtQ5GpJtjFHdOuN6fKq3VwtzOhd9sI5cdyiz25ijBc42Vul8Q
+      });
+      console.log("FCM Token:", token);
+      if (auth.currentUser) {
+        await set(ref(db, "users/" + auth.currentUser.uid + "/fcmToken"), token);
+      }
+      alert("Push-уведомления включены");
+    } catch (e) {
+      alert("Ошибка: " + e.message);
+    }
   };
 
   // --- Состояние авторизации ---
