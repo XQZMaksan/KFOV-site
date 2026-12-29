@@ -16,9 +16,10 @@
   .btn-primary { background:#2563eb; color:#fff; }
   .btn-secondary { background:#e5e7eb; color:#111827; }
   .auth-msg { font-size:13px; color:#b91c1c; text-align:center; margin-top:8px; min-height:18px; }
-  .userbar { max-width:1100px; margin:0 auto 14px; display:flex; justify-content:space-between; align-items:center; background:#fff; padding:10px 14px; border-radius:12px; box-shadow:0 2px 10px rgba(0,0,0,.06); font-size:14px; }
+  .userbar { max-width:1100px; margin:0 auto 14px; display:flex; justify-content:space-between; align-items:center; background:#fff; padding:10px 14px; border-radius:12px; box-shadow:0 2px 10px rgba(0,0,0,.06); font-size:14px; gap:10px; flex-wrap:wrap; }
   .userbar b { color:#2563eb; }
   .btn-out { padding:6px 12px; border:none; border-radius:8px; background:#ef4444; color:#fff; font-size:13px; cursor:pointer; }
+  .btn-push { padding:6px 12px; border:none; border-radius:8px; background:#2563eb; color:#fff; font-size:13px; cursor:pointer; }
   .topbar { max-width:1100px; margin:0 auto 16px; display:flex; justify-content:flex-end; }
   .btn-add { padding:10px 16px; border:none; border-radius:10px; background:#16a34a; color:#fff; font-size:14px; cursor:pointer; }
   .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:16px; max-width:1100px; margin:0 auto; }
@@ -56,7 +57,6 @@
 <h1>КФОВ</h1>
 <div class="sub">Контроль фильтров очистки воды</div>
 
-<!-- Экран входа -->
 <div class="auth-box" id="authBox">
   <h2>Вход / Регистрация</h2>
   <input type="email" id="auth-email" placeholder="Email">
@@ -66,11 +66,10 @@
   <div class="auth-msg" id="auth-msg"></div>
 </div>
 
-<!-- Основной интерфейс -->
 <div id="app" class="hidden">
   <div class="userbar">
     <span>Пользователь: <b id="userEmail">—</b></span>
-    <button onclick="enablePush()" style="padding:6px 12px;border:none;border-radius:8px;background:#2563eb;color:#fff;font-size:13px;cursor:pointer;margin-right:8px;">🔔 Включить уведомления</button>
+    <button class="btn-push" onclick="enablePush()">🔔 Включить уведомления</button>
     <button class="btn-out" onclick="doLogout()">Выйти</button>
   </div>
 
@@ -130,7 +129,6 @@
   let mode = "add";
   let currentKey = null;
 
-  // --- Вход / регистрация ---
   window.doLogin = async () => {
     const email = document.getElementById("auth-email").value.trim();
     const pass = document.getElementById("auth-pass").value;
@@ -159,7 +157,6 @@
     await signOut(auth);
   };
 
-  // --- Push-уведомления ---
   window.enablePush = async () => {
     try {
       const permission = await Notification.requestPermission();
@@ -180,14 +177,13 @@
     }
   };
 
-  // --- Состояние авторизации ---
   onAuthStateChanged(auth, (user) => {
     const authBox = document.getElementById("authBox");
     const appDiv = document.getElementById("app");
 
     if (user) {
-      authBox.classList.add("hidden");
-      appDiv.classList.remove("hidden");
+      if (authBox) authBox.classList.add("hidden");
+      if (appDiv) appDiv.classList.remove("hidden");
       document.getElementById("userEmail").textContent = user.email;
 
       base = "users/" + user.uid;
@@ -197,14 +193,13 @@
       loadFilters();
       loadArchive();
     } else {
-      authBox.classList.remove("hidden");
-      appDiv.classList.add("hidden");
+      if (authBox) authBox.classList.remove("hidden");
+      if (appDiv) appDiv.classList.add("hidden");
       document.getElementById("grid").innerHTML = "";
       document.getElementById("archive").innerHTML = "";
     }
   });
 
-  // --- Загрузка карточек ---
   function loadFilters() {
     onValue(filtersRef, (snap) => {
       const data = snap.val() || {};
@@ -250,7 +245,6 @@
     });
   }
 
-  // --- Загрузка архива ---
   function loadArchive() {
     onValue(archiveRef, (snap) => {
       const data = snap.val() || {};
@@ -271,7 +265,6 @@
     });
   }
 
-  // --- Модальные окна ---
   window.openAddModal = () => {
     mode = "add";
     currentKey = null;
