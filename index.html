@@ -69,7 +69,7 @@
 <div id="app" class="hidden">
   <div class="userbar">
     <span>Пользователь: <b id="userEmail">—</b></span>
-    <button class="btn-push" onclick="enablePush()">🔔 Включить уведомления</button>
+    <button class="btn-push" id="pushBtn" onclick="enablePush()">🔔 Включить уведомления</button>
     <button class="btn-out" onclick="doLogout()">Выйти</button>
   </div>
 
@@ -180,17 +180,44 @@
       });
 
       console.log("FCM Token:", token);
+      localStorage.setItem("fcmToken", token);
 
       if (auth.currentUser) {
         const tokensRef = ref(db, "users/" + auth.currentUser.uid + "/fcmTokens");
-        await push(tokensRef, token);
+        const newRef = push(tokensRef);
+        await set(newRef, token);
+        localStorage.setItem("fcmTokenKey", newRef.key);
       }
 
       alert("Push-уведомления включены");
+      updatePushButton();
     } catch (e) {
       alert("Ошибка: " + e.message);
     }
   };
+
+  window.disablePush = async () => {
+    try {
+      const tokenKey = localStorage.getItem("fcmTokenKey");
+      if (auth.currentUser && tokenKey) {
+        await remove(ref(db, "users/" + auth.currentUser.uid + "/fcmTokens/" + tokenKey));
+      }
+      localStorage.removeItem("fcmToken");
+      localStorage.removeItem("fcmTokenKey");
+      alert("Push-уведомления выключены");
+      updatePushButton();
+    } catch (e) {
+      alert("Ошибка: " + e.message);
+    }
+  };
+
+  function updatePushButton() {
+    const btn = document.getElementById("pushBtn");
+    if (!btn) return;
+    const token = localStorage.getItem("fcmToken");
+    btn.textContent = token ? "🔕 Выключить уведомления" : "🔔 Включить уведомления";
+    btn.onclick = token ? disablePush : enablePush;
+  }
 
   onAuthStateChanged(auth, (user) => {
     const authBox = document.getElementById("authBox");
@@ -207,6 +234,7 @@
 
       loadFilters();
       loadArchive();
+      updatePushButton();
     } else {
       if (authBox) authBox.classList.remove("hidden");
       if (appDiv) appDiv.classList.add("hidden");
